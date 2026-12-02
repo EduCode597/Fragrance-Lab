@@ -172,4 +172,30 @@ class AdminPerfumeCrudTest extends TestCase
                 ->where('perfumes.0.inspired_by', 'Creed Aventus 2026 Batch')
             );
     }
+
+    public function test_admin_can_create_perfume_with_long_name_without_sku_collision(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        $noteIds = ScentNote::whereIn('name', ['Amber', 'Woody'])->pluck('id')->all();
+        $longName = 'Maison Royale Reserve Limited Edition Extrait De Parfum Intense Collection';
+
+        $this->actingAs($this->admin())->post('/admin/perfumes', [
+            'name' => $longName,
+            'gender' => 'all',
+            'inspired_by' => 'Private Blend Luxury Edition',
+            'is_best_seller' => false,
+            'is_new_arrival' => true,
+            'is_active' => true,
+            'scent_note_ids' => $noteIds,
+            'variants' => $this->sampleVariants(),
+        ])->assertRedirect('/admin/perfumes');
+
+        $perfume = Perfume::with('variants')->where('name', $longName)->firstOrFail();
+        $skus = $perfume->variants->pluck('sku')->all();
+        $this->assertCount(3, array_unique($skus));
+        foreach ($skus as $sku) {
+            $this->assertLessThanOrEqual(60, strlen($sku));
+        }
+    }
 }

@@ -88,7 +88,7 @@ class PerfumeService
         foreach ($variants as $v) {
             $size = $v['size_label'];
             $keptSizes[] = $size;
-            $sku = substr(strtoupper('FLPH-'.$perfume->slug.'-'.$size), 0, 60);
+            $sku = strtoupper('FLPH-'.substr($perfume->slug, 0, 38).'-'.$perfume->id.'-'.$size);
 
             PerfumeVariant::updateOrCreate(
                 ['perfume_id' => $perfume->id, 'size_label' => $size],

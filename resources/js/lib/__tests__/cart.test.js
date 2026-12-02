@@ -44,4 +44,23 @@ describe('cart pricing helpers', () => {
         cart.remove('5|30ml');
         expect(cart.totalCount.value).toBe(0);
     });
+
+    it('prunes deleted or inactive perfumes and clamps quantities exceeding stock', () => {
+        const cart = useCart();
+        cart.clear();
+        cart.addItem(1, '50ml', 4);
+        cart.addItem(999, '50ml', 2); // deleted/hidden perfume
+
+        const catalog = [
+            {
+                id: 1,
+                name: 'Baccarat',
+                variants: [{ size_label: '50ml', price: 379, stock_qty: 2 }],
+            },
+        ];
+
+        const removedCount = cart.pruneUnavailable(catalog);
+        expect(removedCount).toBe(1);
+        expect(cart.totalCount.value).toBe(2);
+    });
 });

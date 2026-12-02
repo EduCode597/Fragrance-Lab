@@ -11,7 +11,7 @@ const props = defineProps({
     },
 });
 
-const { addItem } = useCart();
+const { addItem, getQuantity } = useCart();
 const { show } = useToast();
 
 const initialSize = computed(() => {
@@ -31,6 +31,11 @@ const activeVariant = computed(() =>
 function handleAdd() {
     if (activeVariant.value.stock_qty <= 0) {
         show('This size is currently out of stock');
+        return;
+    }
+    const inCart = getQuantity(props.perfume.id, activeVariant.value.size_label);
+    if (inCart >= activeVariant.value.stock_qty) {
+        show(`Maximum stock (${activeVariant.value.stock_qty}) already in your cart`);
         return;
     }
     addItem(props.perfume.id, activeVariant.value.size_label);

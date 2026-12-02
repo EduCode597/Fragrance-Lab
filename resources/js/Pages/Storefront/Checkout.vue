@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import StorefrontLayout from '@/Layouts/StorefrontLayout.vue';
 import { useCart, FREE_SHIP_THRESHOLD } from '@/lib/cart';
@@ -13,8 +13,15 @@ const props = defineProps({
     shippingConfig: Object,
 });
 
-const { hydrateCartItems, computeSummary, clear } = useCart();
+const { hydrateCartItems, computeSummary, clear, pruneUnavailable } = useCart();
 const { show } = useToast();
+
+onMounted(() => {
+    const removed = pruneUnavailable(props.catalogIndex);
+    if (removed > 0) {
+        show(`${removed} unavailable item${removed === 1 ? '' : 's'} removed from your cart`);
+    }
+});
 
 const items = computed(() => hydrateCartItems(props.catalogIndex));
 const discountInput = ref('');
@@ -148,6 +155,7 @@ function submit() {
                         <div>
                             <label class="block text-xs font-medium text-mute">Apartment, suite, etc. (optional)</label>
                             <input v-model="form.shipping_apt" type="text" placeholder="Unit, building, floor (optional)" class="mt-1 w-full rounded-xl border border-line bg-bg px-3.5 py-2.5 text-sm text-ink focus:border-acc focus:outline-none">
+                            <p v-if="form.errors.shipping_apt" class="mt-1 text-xs text-rose-600">{{ form.errors.shipping_apt }}</p>
                         </div>
 
                         <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -196,6 +204,7 @@ function submit() {
                                 <span class="font-medium text-ink">{{ method }}</span>
                             </label>
                         </div>
+                        <p v-if="form.errors.payment_method" class="text-xs text-rose-600">{{ form.errors.payment_method }}</p>
 
                         <div v-if="form.payment_method === 'Credit or debit card'" class="space-y-3 rounded-xl border border-line bg-bg/60 p-4">
                             <div>
@@ -236,15 +245,18 @@ function submit() {
                             <div>
                                 <label class="block text-xs font-medium text-mute">Billing address</label>
                                 <input v-model="form.billing_address" type="text" required placeholder="House no., street, barangay" class="mt-1 w-full rounded-xl border border-line bg-card px-3.5 py-2 text-sm text-ink">
+                                <p v-if="form.errors.billing_address" class="mt-1 text-xs text-rose-600">{{ form.errors.billing_address }}</p>
                             </div>
                             <div class="grid grid-cols-2 gap-3">
                                 <div>
                                     <label class="block text-xs font-medium text-mute">City</label>
                                     <input v-model="form.billing_city" type="text" required placeholder="e.g. Quezon City" class="mt-1 w-full rounded-xl border border-line bg-card px-3.5 py-2 text-sm text-ink">
+                                    <p v-if="form.errors.billing_city" class="mt-1 text-xs text-rose-600">{{ form.errors.billing_city }}</p>
                                 </div>
                                 <div>
                                     <label class="block text-xs font-medium text-mute">Postal code</label>
                                     <input v-model="form.billing_postal_code" type="text" required pattern="[0-9]{4}" maxlength="4" placeholder="1100" class="mt-1 w-full rounded-xl border border-line bg-card px-3.5 py-2 text-sm text-ink">
+                                    <p v-if="form.errors.billing_postal_code" class="mt-1 text-xs text-rose-600">{{ form.errors.billing_postal_code }}</p>
                                 </div>
                             </div>
                         </div>

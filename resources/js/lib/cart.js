@@ -144,6 +144,48 @@ export function useCart() {
         persistToStorage();
     }
 
+    function getQuantity(perfumeId, size = DEFAULT_SIZE) {
+        return Number(cartState.value[makeCartKey(perfumeId, size)] || 0);
+    }
+
+    function pruneUnavailable(catalogIndex) {
+        const byId = new Map((catalogIndex || []).map((p) => [Number(p.id), p]));
+        const next = {};
+        let removedCount = 0;
+        let changed = false;
+
+        for (const [key, rawQty] of Object.entries(cartState.value)) {
+            const qty = Number(rawQty);
+            if (!Number.isFinite(qty) || qty <= 0) {
+                removedCount++;
+                changed = true;
+                continue;
+            }
+            const { perfumeId, size } = parseCartKey(key);
+            const perfume = byId.get(perfumeId);
+            const variant = perfume?.variants?.find((v) => v.size_label === size);
+
+            if (!perfume || !variant || Number(variant.stock_qty) <= 0) {
+                removedCount++;
+                changed = true;
+                continue;
+            }
+
+            const clamped = Math.min(qty, Number(variant.stock_qty));
+            if (clamped !== qty) {
+                changed = true;
+            }
+            next[key] = clamped;
+        }
+
+        if (changed) {
+            cartState.value = next;
+            persistToStorage();
+        }
+
+        return removedCount;
+    }
+
     return {
         cartState,
         totalCount,
@@ -153,6 +195,8 @@ export function useCart() {
         decrement,
         remove,
         clear,
+        getQuantity,
+        pruneUnavailable,
         hydrateCartItems,
         computeSummary,
     };

@@ -1,20 +1,37 @@
 <script setup>
-import { computed } from 'vue';
+import { computed, onMounted } from 'vue';
 import { Head, Link } from '@inertiajs/vue3';
 import StorefrontLayout from '@/Layouts/StorefrontLayout.vue';
 import { useCart, FREE_SHIP_THRESHOLD } from '@/lib/cart';
 import { peso } from '@/lib/format';
+import { useToast } from '@/lib/toast';
 
 const props = defineProps({
     catalogIndex: Array,
     shippingConfig: Object,
 });
 
-const { hydrateCartItems, computeSummary, increment, decrement, remove } = useCart();
+const { hydrateCartItems, computeSummary, increment, decrement, remove, pruneUnavailable } = useCart();
+const { show } = useToast();
+
+onMounted(() => {
+    const removed = pruneUnavailable(props.catalogIndex);
+    if (removed > 0) {
+        show(`${removed} unavailable item${removed === 1 ? '' : 's'} removed from your cart`);
+    }
+});
 
 const items = computed(() => hydrateCartItems(props.catalogIndex));
 const summary = computed(() => computeSummary(items.value, ''));
 const freeThreshold = computed(() => props.shippingConfig?.free_ship_threshold ?? FREE_SHIP_THRESHOLD);
+
+function handleIncrement(item) {
+    if (item.quantity >= item.stock_qty) {
+        show(`Only ${item.stock_qty} available for ${item.name} (${item.size_label})`);
+        return;
+    }
+    increment(item.key);
+}
 </script>
 
 <template>
@@ -67,8 +84,9 @@ const freeThreshold = computed(() => props.shippingConfig?.free_ship_threshold ?
                                 <button
                                     type="button"
                                     aria-label="Increase quantity"
-                                    class="flex h-8 w-8 items-center justify-center rounded-full border border-line bg-bg text-sm font-semibold hover:border-acc cursor-pointer"
-                                    @click="increment(item.key)"
+                                    :disabled="item.quantity >= item.stock_qty"
+                                    class="flex h-8 w-8 items-center justify-center rounded-full border border-line bg-bg text-sm font-semibold hover:border-acc disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                                    @click="handleIncrement(item)"
                                 >
                                     +
                                 </button>

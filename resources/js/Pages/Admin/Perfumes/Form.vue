@@ -218,12 +218,15 @@ function submit() {
                                     <td class="px-3.5 py-2.5 font-semibold text-ink">{{ v.size_label }}</td>
                                     <td class="px-3.5 py-2.5">
                                         <input v-model.number="v.price" type="number" step="0.01" min="1" required class="w-28 rounded-lg border border-line bg-bg px-2.5 py-1.5 text-sm text-ink">
+                                        <p v-if="form.errors[`variants.${idx}.price`]" class="mt-1 text-xs text-rose-600">{{ form.errors[`variants.${idx}.price`] }}</p>
                                     </td>
                                     <td class="px-3.5 py-2.5">
                                         <input v-model.number="v.unit_cost" type="number" step="0.01" min="0" class="w-28 rounded-lg border border-line bg-bg px-2.5 py-1.5 text-sm text-ink">
+                                        <p v-if="form.errors[`variants.${idx}.unit_cost`]" class="mt-1 text-xs text-rose-600">{{ form.errors[`variants.${idx}.unit_cost`] }}</p>
                                     </td>
                                     <td class="px-3.5 py-2.5">
                                         <input v-model.number="v.stock_qty" type="number" min="0" required class="w-24 rounded-lg border border-line bg-bg px-2.5 py-1.5 text-sm text-ink">
+                                        <p v-if="form.errors[`variants.${idx}.stock_qty`]" class="mt-1 text-xs text-rose-600">{{ form.errors[`variants.${idx}.stock_qty`] }}</p>
                                     </td>
                                 </tr>
                             </tbody>

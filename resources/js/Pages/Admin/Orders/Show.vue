@@ -135,16 +135,19 @@ function removeOrder() {
                         <select v-model="form.payment_method" class="mt-1 w-full rounded-xl border border-line bg-bg px-3.5 py-2.5 text-sm text-ink focus:border-acc focus:outline-none">
                             <option v-for="m in paymentMethods" :key="m" :value="m">{{ m }}</option>
                         </select>
+                        <p v-if="form.errors.payment_method" class="mt-1 text-xs text-rose-600">{{ form.errors.payment_method }}</p>
                     </div>
 
                     <div>
                         <label class="block text-xs font-medium text-mute">Shipping Address</label>
                         <input v-model="form.shipping_address" type="text" required class="mt-1 w-full rounded-xl border border-line bg-bg px-3.5 py-2 text-sm text-ink">
+                        <p v-if="form.errors.shipping_address" class="mt-1 text-xs text-rose-600">{{ form.errors.shipping_address }}</p>
                     </div>
 
                     <div>
                         <label class="block text-xs font-medium text-mute">Apartment / Suite</label>
                         <input v-model="form.shipping_apt" type="text" class="mt-1 w-full rounded-xl border border-line bg-bg px-3.5 py-2 text-sm text-ink">
+                        <p v-if="form.errors.shipping_apt" class="mt-1 text-xs text-rose-600">{{ form.errors.shipping_apt }}</p>
                     </div>
 
                     <div>
@@ -152,22 +155,26 @@ function removeOrder() {
                         <select v-model="form.shipping_region" required class="mt-1 w-full rounded-xl border border-line bg-bg px-3 py-2 text-sm text-ink">
                             <option v-for="r in regionList" :key="r" :value="r">{{ r }}</option>
                         </select>
+                        <p v-if="form.errors.shipping_region" class="mt-1 text-xs text-rose-600">{{ form.errors.shipping_region }}</p>
                     </div>
 
                     <div class="grid grid-cols-2 gap-3">
                         <div>
                             <label class="block text-xs font-medium text-mute">City</label>
                             <input v-model="form.shipping_city" type="text" required class="mt-1 w-full rounded-xl border border-line bg-bg px-3 py-2 text-sm text-ink">
+                            <p v-if="form.errors.shipping_city" class="mt-1 text-xs text-rose-600">{{ form.errors.shipping_city }}</p>
                         </div>
                         <div>
                             <label class="block text-xs font-medium text-mute">Postal Code</label>
                             <input v-model="form.shipping_postal_code" type="text" required pattern="[0-9]{4}" maxlength="4" class="mt-1 w-full rounded-xl border border-line bg-bg px-3 py-2 text-sm text-ink">
+                            <p v-if="form.errors.shipping_postal_code" class="mt-1 text-xs text-rose-600">{{ form.errors.shipping_postal_code }}</p>
                         </div>
                     </div>
 
                     <div>
                         <label class="block text-xs font-medium text-mute">Admin Notes</label>
                         <textarea v-model="form.notes" rows="3" placeholder="Courier tracking, customer requests, etc." class="mt-1 w-full rounded-xl border border-line bg-bg px-3.5 py-2 text-sm text-ink" />
+                        <p v-if="form.errors.notes" class="mt-1 text-xs text-rose-600">{{ form.errors.notes }}</p>
                     </div>
 
                     <button

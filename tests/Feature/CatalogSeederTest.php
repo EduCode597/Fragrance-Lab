@@ -54,4 +54,12 @@ class CatalogSeederTest extends TestCase
         $this->assertGreaterThan(0, OrderItem::count());
         $this->assertGreaterThanOrEqual(5, Order::distinct('shipping_region')->count('shipping_region'));
     }
+
+    public function test_orders_migration_uses_datetime_for_placed_at_to_prevent_mariadb_on_update_overwrite(): void
+    {
+        $migrationSql = file_get_contents(database_path('migrations/2026_12_02_000007_create_orders_table.php'));
+        $this->assertIsString($migrationSql);
+        $this->assertStringContainsString("dateTime('placed_at')", $migrationSql);
+        $this->assertStringNotContainsString("timestamp('placed_at')", $migrationSql);
+    }
 }

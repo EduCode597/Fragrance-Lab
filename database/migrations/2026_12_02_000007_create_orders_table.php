@@ -29,7 +29,7 @@ return new class extends Migration
             $table->string('billing_city', 120)->nullable();
             $table->string('billing_postal_code', 20)->nullable();
             $table->text('notes')->nullable();
-            $table->timestamp('placed_at')->index();
+            $table->dateTime('placed_at')->index();
             $table->timestamps();
         });
     }
