@@ -84,7 +84,7 @@ return [
 
     'testing' => [
 
-        'ensure_pages_exist' => false,
+        'ensure_pages_exist' => true,
 
         'page_paths' => [
 

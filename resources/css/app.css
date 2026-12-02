@@ -43,10 +43,36 @@
 }
 
 @layer base {
+    html {
+        scroll-behavior: smooth;
+    }
+
     body {
         background-color: var(--bg);
         color: var(--ink);
         font-family: var(--sans);
         font-stretch: 92%;
+        transition: background-color 0.2s ease, color 0.2s ease;
     }
+
+    h1, h2, h3 {
+        font-stretch: 76%;
+        letter-spacing: -0.015em;
+    }
+}
+
+.font-editorial {
+    font-family: var(--serif);
+}
+
+@keyframes check-draw {
+    to {
+        stroke-dashoffset: 0;
+    }
+}
+
+.animate-check {
+    stroke-dasharray: 48;
+    stroke-dashoffset: 48;
+    animation: check-draw 0.5s ease forwards 0.15s;
 }

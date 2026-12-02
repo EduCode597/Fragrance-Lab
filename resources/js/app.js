@@ -1,6 +1,9 @@
 import './bootstrap';
 import { createApp, h } from 'vue';
 import { createInertiaApp } from '@inertiajs/vue3';
+import { initTheme } from '@/lib/theme';
+
+initTheme();
 
 const appName = import.meta.env.VITE_APP_NAME || 'FragrancelabPH';
 
