@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\AuthController;
 use App\Http\Controllers\Admin\DashboardController;
+use App\Http\Controllers\Admin\OrderController;
 use App\Http\Controllers\Admin\PerfumeController;
 use App\Http\Controllers\CheckoutController;
 use App\Http\Controllers\StorefrontController;
@@ -34,4 +35,9 @@ Route::prefix('admin')->name('admin.')->middleware('admin')->group(function () {
     Route::get('/perfumes/{perfume}/edit', [PerfumeController::class, 'edit'])->name('perfumes.edit');
     Route::put('/perfumes/{perfume}', [PerfumeController::class, 'update'])->name('perfumes.update');
     Route::delete('/perfumes/{perfume}', [PerfumeController::class, 'destroy'])->name('perfumes.destroy');
+
+    Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');
+    Route::get('/orders/{order}', [OrderController::class, 'show'])->name('orders.show');
+    Route::put('/orders/{order}', [OrderController::class, 'update'])->name('orders.update');
+    Route::delete('/orders/{order}', [OrderController::class, 'destroy'])->name('orders.destroy');
 });
