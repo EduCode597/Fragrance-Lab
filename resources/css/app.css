@@ -1,0 +1,52 @@
+@import "tailwindcss";
+
+@source "../views";
+@source "../js/**/*.vue";
+
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+:root {
+    --serif: 'Cormorant Garamond', 'Cormorant', Georgia, 'Times New Roman', serif;
+    --sans: 'Archivo', 'Arial Narrow', 'Helvetica Neue', Arial, sans-serif;
+    --bg: #faf7fb;
+    --card: #ffffff;
+    --ink: #1d1626;
+    --mute: #6c627a;
+    --line: #e6dfec;
+    --acc: #c2255c;
+    --on: #ffffff;
+    --soft: #f1e9f5;
+}
+
+[data-theme="dark"] {
+    --bg: #130f1a;
+    --card: #1d1726;
+    --ink: #f3edf7;
+    --mute: #a79bb5;
+    --line: #322a3f;
+    --acc: #ec5f93;
+    --on: #1a0f16;
+    --soft: #251d31;
+}
+
+@theme {
+    --font-sans: 'Archivo', 'Arial Narrow', 'Helvetica Neue', Arial, sans-serif;
+    --font-serif: 'Cormorant Garamond', 'Cormorant', Georgia, 'Times New Roman', serif;
+    --color-bg: var(--bg);
+    --color-card: var(--card);
+    --color-ink: var(--ink);
+    --color-mute: var(--mute);
+    --color-line: var(--line);
+    --color-acc: var(--acc);
+    --color-on: var(--on);
+    --color-soft: var(--soft);
+}
+
+@layer base {
+    body {
+        background-color: var(--bg);
+        color: var(--ink);
+        font-family: var(--sans);
+        font-stretch: 92%;
+    }
+}
