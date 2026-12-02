@@ -2,7 +2,9 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\ScentNote;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
@@ -30,6 +32,9 @@ class HandleInertiaRequests extends Middleware
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),
             ],
+            'navScentNotes' => fn () => Schema::hasTable('scent_notes')
+                ? ScentNote::orderBy('name')->get(['id', 'name', 'slug', 'image_path'])
+                : [],
         ];
     }
 }
