@@ -2,41 +2,56 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Perfume;
+use App\Models\Product;
 use App\Models\ScentNote;
 use App\Support\CatalogData;
 use App\Support\PricingRules;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class StorefrontController extends Controller
 {
+    public const AUDIENCES = [
+        'him' => 'For Him',
+        'her' => 'For Her',
+        'all' => 'Unisex',
+    ];
+
     public function home(): Response
     {
-        $bestOrder = array_flip(CatalogData::bestSellerNames());
-        $newOrder = array_flip(CatalogData::newArrivalNames());
+        $bestNames = CatalogData::bestSellerNames();
+        $newNames = CatalogData::newArrivalNames();
+        $bestOrder = array_flip($bestNames);
+        $newOrder = array_flip($newNames);
 
-        $bestSellers = Perfume::active()
-            ->where('is_best_seller', true)
+        $bestSellers = Product::active()
+            ->whereIn('name', $bestNames)
             ->with(['scentNotes', 'variants'])
             ->get()
-            ->sortBy(fn (Perfume $p) => $bestOrder[$p->name] ?? PHP_INT_MAX)
+            ->sortBy(fn (Product $p) => $bestOrder[$p->name] ?? PHP_INT_MAX)
             ->values()
-            ->map(fn (Perfume $p) => self::serializePerfume($p));
+            ->map(fn (Product $p) => self::serializeProduct($p));
 
-        $newArrivals = Perfume::active()
-            ->where('is_new_arrival', true)
+        $newArrivals = Product::active()
+            ->whereIn('name', $newNames)
             ->with(['scentNotes', 'variants'])
             ->get()
-            ->sortBy(fn (Perfume $p) => $newOrder[$p->name] ?? PHP_INT_MAX)
+            ->sortBy(fn (Product $p) => $newOrder[$p->name] ?? PHP_INT_MAX)
             ->values()
-            ->map(fn (Perfume $p) => self::serializePerfume($p));
+            ->map(fn (Product $p) => self::serializeProduct($p));
 
-        $scentNotes = ScentNote::withCount(['perfumes as active_perfumes_count' => fn ($q) => $q->active()])
+        $scentNotes = ScentNote::withCount(['products as active_perfumes_count' => fn ($q) => $q->active()])
             ->orderBy('name')
-            ->get(['id', 'name', 'slug', 'image_path']);
+            ->get(['id', 'name'])
+            ->map(fn (ScentNote $n) => [
+                'id' => $n->id,
+                'name' => $n->name,
+                'slug' => Str::slug($n->name),
+                'active_perfumes_count' => $n->active_perfumes_count,
+            ]);
 
         return Inertia::render('Storefront/Home', [
             'slides' => CatalogData::heroSlides(),
@@ -55,16 +70,16 @@ class StorefrontController extends Controller
         $term = trim((string) $request->query('q', ''));
         $sort = (string) $request->query('sort', '');
 
-        $query = Perfume::active()->with(['scentNotes', 'variants']);
+        $query = Product::active()->with(['scentNotes', 'variants']);
 
         if ($col === 'best') {
-            $query->where('is_best_seller', true);
+            $query->whereIn('name', CatalogData::bestSellerNames());
         } elseif ($col === 'new') {
-            $query->where('is_new_arrival', true);
+            $query->whereIn('name', CatalogData::newArrivalNames());
         }
 
-        if (in_array($g, array_keys(Perfume::GENDERS), true)) {
-            $query->where('gender', $g);
+        if (in_array($g, array_keys(self::AUDIENCES), true)) {
+            $query->where('audience', $g);
         }
 
         if ($note !== '') {
@@ -73,19 +88,19 @@ class StorefrontController extends Controller
 
         if ($term !== '') {
             $needle = strtolower($term);
-            $matchingGenders = collect(Perfume::GENDERS)
+            $matchingAudiences = collect(self::AUDIENCES)
                 ->filter(fn (string $label) => str_contains(strtolower($label), $needle))
                 ->keys()
                 ->all();
 
-            $query->where(function ($q) use ($term, $matchingGenders) {
+            $query->where(function ($q) use ($term, $matchingAudiences) {
                 $like = '%'.$term.'%';
                 $q->where('name', 'like', $like)
                     ->orWhere('inspired_by', 'like', $like)
                     ->orWhereHas('scentNotes', fn ($sq) => $sq->where('name', 'like', $like));
 
-                if ($matchingGenders !== []) {
-                    $q->orWhereIn('gender', $matchingGenders);
+                if ($matchingAudiences !== []) {
+                    $q->orWhereIn('audience', $matchingAudiences);
                 }
             });
         }
@@ -94,13 +109,13 @@ class StorefrontController extends Controller
 
         if ($col === 'best') {
             $order = array_flip(CatalogData::bestSellerNames());
-            $collection = $collection->sortBy(fn (Perfume $p) => $order[$p->name] ?? PHP_INT_MAX)->values();
+            $collection = $collection->sortBy(fn (Product $p) => $order[$p->name] ?? PHP_INT_MAX)->values();
         } elseif ($col === 'new') {
             $order = array_flip(CatalogData::newArrivalNames());
-            $collection = $collection->sortBy(fn (Perfume $p) => $order[$p->name] ?? PHP_INT_MAX)->values();
+            $collection = $collection->sortBy(fn (Product $p) => $order[$p->name] ?? PHP_INT_MAX)->values();
         }
 
-        $perfumes = $collection->map(fn (Perfume $p) => self::serializePerfume($p));
+        $perfumes = $collection->map(fn (Product $p) => self::serializeProduct($p));
 
         if ($sort === 'low') {
             $perfumes = $perfumes->sortBy('default_price')->values();
@@ -129,30 +144,30 @@ class StorefrontController extends Controller
         }
 
         $needle = strtolower($term);
-        $matchingGenders = collect(Perfume::GENDERS)
+        $matchingAudiences = collect(self::AUDIENCES)
             ->filter(fn (string $label) => str_contains(strtolower($label), $needle))
             ->keys()
             ->all();
 
-        $results = Perfume::active()
+        $results = Product::active()
             ->with('variants')
-            ->where(function ($q) use ($term, $matchingGenders) {
+            ->where(function ($q) use ($term, $matchingAudiences) {
                 $like = '%'.$term.'%';
                 $q->where('name', 'like', $like)
                     ->orWhere('inspired_by', 'like', $like)
                     ->orWhereHas('scentNotes', fn ($sq) => $sq->where('name', 'like', $like));
 
-                if ($matchingGenders !== []) {
-                    $q->orWhereIn('gender', $matchingGenders);
+                if ($matchingAudiences !== []) {
+                    $q->orWhereIn('audience', $matchingAudiences);
                 }
             })
             ->orderBy('name')
             ->limit(5)
             ->get()
-            ->map(fn (Perfume $p) => [
+            ->map(fn (Product $p) => [
                 'id' => $p->id,
                 'name' => $p->name,
-                'slug' => $p->slug,
+                'slug' => Str::slug($p->name),
                 'min_price' => (float) ($p->variants->min('price') ?? 0),
             ]);
 
@@ -174,21 +189,22 @@ class StorefrontController extends Controller
 
     public static function buildCatalogIndex(): array
     {
-        return Perfume::active()
+        return Product::active()
             ->with(['scentNotes', 'variants'])
             ->orderBy('id')
             ->get()
-            ->map(fn (Perfume $p) => self::serializePerfume($p))
+            ->map(fn (Product $p) => self::serializeProduct($p))
             ->all();
     }
 
-    public static function serializePerfume(Perfume $p): array
+    public static function serializeProduct(Product $p): array
     {
         $variants = $p->variants->map(fn ($v) => [
             'id' => $v->id,
-            'size_label' => $v->size_label,
+            'size_ml' => (int) $v->size_ml,
+            'size_label' => $v->size_ml.'ml',
             'price' => (float) $v->price,
-            'stock_qty' => (int) $v->stock_qty,
+            'stock_qty' => (int) ($v->stock_quantity ?? 0),
         ])->values()->all();
 
         $defaultVariant = collect($variants)->firstWhere('size_label', PricingRules::DEFAULT_SIZE)
@@ -197,14 +213,14 @@ class StorefrontController extends Controller
         return [
             'id' => $p->id,
             'name' => $p->name,
-            'slug' => $p->slug,
-            'gender' => $p->gender,
-            'gender_label' => Perfume::GENDERS[$p->gender] ?? $p->gender,
+            'slug' => Str::slug($p->name),
+            'gender' => $p->audience,
+            'gender_label' => self::AUDIENCES[$p->audience] ?? $p->audience,
             'inspired_by' => $p->inspired_by,
-            'image_path' => $p->image_path,
-            'description' => $p->description,
-            'is_best_seller' => (bool) $p->is_best_seller,
-            'is_new_arrival' => (bool) $p->is_new_arrival,
+            'image_path' => $p->image_url,
+            'description' => null,
+            'is_best_seller' => in_array($p->name, CatalogData::bestSellerNames(), true),
+            'is_new_arrival' => in_array($p->name, CatalogData::newArrivalNames(), true),
             'scent_notes' => $p->scentNotes->pluck('name')->values()->all(),
             'variants' => $variants,
             'default_price' => $defaultVariant ? (float) $defaultVariant['price'] : 0.0,

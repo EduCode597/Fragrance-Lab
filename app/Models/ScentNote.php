@@ -7,14 +7,16 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class ScentNote extends Model
 {
+    protected $table = 'scent_notes';
+
+    public $timestamps = false;
+
     protected $fillable = [
         'name',
-        'slug',
-        'image_path',
     ];
 
-    public function perfumes(): BelongsToMany
+    public function products(): BelongsToMany
     {
-        return $this->belongsToMany(Perfume::class, 'perfume_scent_note');
+        return $this->belongsToMany(Product::class, 'product_scent_notes', 'scent_note_id', 'product_id');
     }
 }
