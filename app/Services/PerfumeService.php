@@ -2,137 +2,103 @@
 
 namespace App\Services;
 
-use App\Models\Perfume;
-use App\Models\PerfumeVariant;
+use App\Models\Product;
+use App\Models\ProductVariant;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 
 class PerfumeService
 {
-    public function create(array $data, ?UploadedFile $image = null): Perfume
+    public function create(array $data, ?UploadedFile $image = null): Product
     {
         return DB::transaction(function () use ($data, $image) {
-            $slug = $this->generateUniqueSlug($data['name']);
-            $imagePath = $image ? '/storage/'.$image->store('perfumes', 'public') : ($data['image_path'] ?? null);
+            $imageUrl = $image ? '/storage/'.$image->store('perfumes', 'public') : ($data['image_path'] ?? null);
 
-            $perfume = Perfume::create([
+            $product = Product::create([
                 'name' => trim($data['name']),
-                'slug' => $slug,
-                'gender' => $data['gender'],
                 'inspired_by' => trim($data['inspired_by']),
-                'description' => isset($data['description']) ? trim((string) $data['description']) : null,
-                'image_path' => $imagePath,
-                'is_best_seller' => (bool) ($data['is_best_seller'] ?? false),
-                'is_new_arrival' => (bool) ($data['is_new_arrival'] ?? false),
+                'audience' => $data['gender'],
+                'image_url' => $imageUrl,
                 'is_active' => (bool) ($data['is_active'] ?? true),
             ]);
 
-            $perfume->scentNotes()->sync($data['scent_note_ids']);
-            $this->syncVariants($perfume, $data['variants']);
+            $product->scentNotes()->sync($data['scent_note_ids']);
+            $this->syncVariants($product, $data['variants']);
 
-            return $perfume->load(['scentNotes', 'variants']);
+            return $product->load(['scentNotes', 'variants']);
         });
     }
 
-    public function update(Perfume $perfume, array $data, ?UploadedFile $image = null, bool $removeImage = false): Perfume
+    public function update(Product $product, array $data, ?UploadedFile $image = null, bool $removeImage = false): Product
     {
-        return DB::transaction(function () use ($perfume, $data, $image, $removeImage) {
-            $imagePath = $perfume->image_path;
+        return DB::transaction(function () use ($product, $data, $image, $removeImage) {
+            $imageUrl = $product->image_url;
 
             if ($removeImage) {
-                $this->deleteStoredUploadIfOwned($imagePath);
-                $imagePath = null;
+                $this->deleteStoredUploadIfOwned($imageUrl);
+                $imageUrl = null;
             }
 
             if ($image) {
-                $this->deleteStoredUploadIfOwned($imagePath);
-                $imagePath = '/storage/'.$image->store('perfumes', 'public');
+                $this->deleteStoredUploadIfOwned($imageUrl);
+                $imageUrl = '/storage/'.$image->store('perfumes', 'public');
             }
 
-            $slug = $perfume->slug;
-            $newName = trim($data['name']);
-            if ($newName !== $perfume->name) {
-                $slug = $this->generateUniqueSlug($newName, $perfume->id);
-            }
-
-            $perfume->update([
-                'name' => $newName,
-                'slug' => $slug,
-                'gender' => $data['gender'],
+            $product->update([
+                'name' => trim($data['name']),
                 'inspired_by' => trim($data['inspired_by']),
-                'description' => isset($data['description']) ? trim((string) $data['description']) : null,
-                'image_path' => $imagePath,
-                'is_best_seller' => (bool) ($data['is_best_seller'] ?? false),
-                'is_new_arrival' => (bool) ($data['is_new_arrival'] ?? false),
+                'audience' => $data['gender'],
+                'image_url' => $imageUrl,
                 'is_active' => (bool) ($data['is_active'] ?? true),
             ]);
 
-            $perfume->scentNotes()->sync($data['scent_note_ids']);
-            $this->syncVariants($perfume, $data['variants']);
+            $product->scentNotes()->sync($data['scent_note_ids']);
+            $this->syncVariants($product, $data['variants']);
 
-            return $perfume->load(['scentNotes', 'variants']);
+            return $product->load(['scentNotes', 'variants']);
         });
     }
 
-    public function delete(Perfume $perfume): void
+    public function delete(Product $product): void
     {
-        $perfume->delete();
+        DB::transaction(function () use ($product) {
+            $product->scentNotes()->detach();
+            $product->variants()->delete();
+            $product->delete();
+        });
     }
 
-    private function syncVariants(Perfume $perfume, array $variants): void
+    private function syncVariants(Product $product, array $variants): void
     {
         $keptSizes = [];
 
         foreach ($variants as $v) {
-            $size = $v['size_label'];
-            $keptSizes[] = $size;
-            $sku = strtoupper('FLPH-'.substr($perfume->slug, 0, 38).'-'.$perfume->id.'-'.$size);
+            $sizeMl = (int) preg_replace('/\D+/', '', (string) $v['size_label']);
+            $keptSizes[] = $sizeMl;
 
-            PerfumeVariant::updateOrCreate(
-                ['perfume_id' => $perfume->id, 'size_label' => $size],
+            ProductVariant::updateOrCreate(
                 [
-                    'price' => round((float) $v['price'], 2),
-                    'unit_cost' => isset($v['unit_cost']) && $v['unit_cost'] !== '' && $v['unit_cost'] !== null
-                        ? round((float) $v['unit_cost'], 2)
-                        : null,
-                    'stock_qty' => (int) $v['stock_qty'],
-                    'sku' => $sku,
+                    'product_id' => $product->id,
+                    'size_ml' => $sizeMl,
+                ],
+                [
+                    'price' => (float) $v['price'],
+                    'stock_quantity' => (int) $v['stock_qty'],
                 ]
             );
         }
 
-        $perfume->variants()->whereNotIn('size_label', $keptSizes)->delete();
-    }
-
-    private function generateUniqueSlug(string $name, ?int $ignoreId = null): string
-    {
-        $base = Str::slug($name);
-        if ($base === '') {
-            $base = 'perfume';
-        }
-
-        $candidate = $base;
-        $counter = 2;
-
-        while (
-            Perfume::withTrashed()
-                ->where('slug', $candidate)
-                ->when($ignoreId, fn ($q) => $q->where('id', '!=', $ignoreId))
-                ->exists()
-        ) {
-            $candidate = $base.'-'.$counter;
-            $counter++;
-        }
-
-        return $candidate;
+        $product->variants()->whereNotIn('size_ml', $keptSizes)->delete();
     }
 
     private function deleteStoredUploadIfOwned(?string $path): void
     {
-        if ($path && str_starts_with($path, '/storage/perfumes/')) {
-            Storage::disk('public')->delete(str_replace('/storage/', '', $path));
+        if (! $path || ! str_starts_with($path, '/storage/perfumes/')) {
+            return;
         }
+
+        $relative = substr($path, strlen('/storage/'));
+        Storage::disk('public')->delete($relative);
     }
 }
