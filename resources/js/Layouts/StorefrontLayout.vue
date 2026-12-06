@@ -92,7 +92,7 @@ onUnmounted(() => {
 <template>
     <div class="flex min-h-screen flex-col bg-bg text-ink">
         <header class="sticky top-0 z-30 border-b border-line bg-card/95 backdrop-blur">
-            <div class="mx-auto flex max-w-[1180px] flex-wrap items-center gap-4 px-5 py-3">
+            <div class="mx-auto flex max-w-[1180px] flex-wrap items-center gap-3 px-4 py-3 sm:gap-4 sm:px-5">
                 <Link href="/" class="flex items-center gap-1 text-2xl font-medium tracking-tight text-ink sm:text-3xl" aria-label="FragrancelabPH home">
                     <span>Fragrancelab<b class="font-semibold text-acc">PH</b></span>
                 </Link>
@@ -155,7 +155,7 @@ onUnmounted(() => {
                 </button>
             </div>
 
-            <nav class="relative mx-auto flex max-w-[1180px] items-center gap-6 px-5 text-sm font-medium" aria-label="Main">
+            <nav class="relative mx-auto flex max-w-[1180px] flex-wrap items-center gap-x-4 gap-y-1 px-4 text-sm font-medium sm:gap-6 sm:px-5" aria-label="Main">
                 <Link
                     href="/"
                     class="border-b-2 py-2.5 transition"
@@ -183,7 +183,7 @@ onUnmounted(() => {
 
                     <div
                         v-if="catOpen"
-                        class="fixed left-0 right-0 top-auto z-40 border-b border-line bg-card shadow-2xl"
+                        class="fixed left-0 right-0 top-auto z-40 max-h-[75vh] overflow-y-auto border-b border-line bg-card shadow-2xl"
                         @mouseenter="openCat"
                         @mouseleave="closeCatDelayed"
                     >
@@ -254,7 +254,7 @@ onUnmounted(() => {
             </nav>
         </header>
 
-        <main class="mx-auto w-full max-w-[1180px] flex-1 px-5 py-8">
+        <main class="mx-auto w-full max-w-[1180px] flex-1 px-4 py-6 sm:px-5 sm:py-8">
             <slot />
         </main>
 
