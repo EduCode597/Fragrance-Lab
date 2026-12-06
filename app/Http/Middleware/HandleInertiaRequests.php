@@ -33,7 +33,11 @@ class HandleInertiaRequests extends Middleware
                 'error' => fn () => $request->session()->get('error'),
             ],
             'navScentNotes' => fn () => Schema::hasTable('scent_notes')
-                ? ScentNote::orderBy('name')->get(['id', 'name', 'slug', 'image_path'])
+                ? ScentNote::orderBy('name')->get(['id', 'name'])->map(fn (ScentNote $n) => [
+                    'id' => $n->id,
+                    'name' => $n->name,
+                    'slug' => \Illuminate\Support\Str::slug($n->name),
+                ])
                 : [],
         ];
     }

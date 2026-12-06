@@ -3,14 +3,16 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\StorefrontController;
 use App\Http\Requests\Admin\StorePerfumeRequest;
 use App\Http\Requests\Admin\UpdatePerfumeRequest;
-use App\Models\Perfume;
+use App\Models\Product;
 use App\Models\ScentNote;
 use App\Services\PerfumeService;
 use App\Support\CatalogData;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -24,7 +26,7 @@ class PerfumeController extends Controller
         $flag = (string) $request->query('flag', '');
         $status = (string) $request->query('status', '');
 
-        $query = Perfume::with(['scentNotes', 'variants']);
+        $query = Product::with(['scentNotes', 'variants']);
 
         if ($search !== '') {
             $like = '%'.$search.'%';
@@ -34,8 +36,8 @@ class PerfumeController extends Controller
             });
         }
 
-        if (in_array($gender, array_keys(Perfume::GENDERS), true)) {
-            $query->where('gender', $gender);
+        if (in_array($gender, array_keys(StorefrontController::AUDIENCES), true)) {
+            $query->where('audience', $gender);
         }
 
         if ($note !== '') {
@@ -43,9 +45,9 @@ class PerfumeController extends Controller
         }
 
         if ($flag === 'best') {
-            $query->where('is_best_seller', true);
+            $query->whereIn('name', CatalogData::bestSellerNames());
         } elseif ($flag === 'new') {
-            $query->where('is_new_arrival', true);
+            $query->whereIn('name', CatalogData::newArrivalNames());
         }
 
         if ($status === 'active') {
@@ -54,31 +56,31 @@ class PerfumeController extends Controller
             $query->where('is_active', false);
         }
 
-        $perfumes = $query->orderByDesc('id')->paginate(15)->withQueryString()->through(fn (Perfume $p) => [
+        $perfumes = $query->orderByDesc('id')->paginate(15)->withQueryString()->through(fn (Product $p) => [
             'id' => $p->id,
             'name' => $p->name,
-            'slug' => $p->slug,
-            'gender' => $p->gender,
-            'gender_label' => Perfume::GENDERS[$p->gender] ?? $p->gender,
+            'slug' => Str::slug($p->name),
+            'gender' => $p->audience,
+            'gender_label' => StorefrontController::AUDIENCES[$p->audience] ?? $p->audience,
             'inspired_by' => $p->inspired_by,
-            'image_path' => $p->image_path,
-            'is_best_seller' => (bool) $p->is_best_seller,
-            'is_new_arrival' => (bool) $p->is_new_arrival,
+            'image_path' => $p->image_url,
+            'is_best_seller' => in_array($p->name, CatalogData::bestSellerNames(), true),
+            'is_new_arrival' => in_array($p->name, CatalogData::newArrivalNames(), true),
             'is_active' => (bool) $p->is_active,
             'scent_notes' => $p->scentNotes->pluck('name')->values()->all(),
             'variants' => $p->variants->map(fn ($v) => [
-                'size_label' => $v->size_label,
+                'size_label' => $v->size_ml.'ml',
                 'price' => (float) $v->price,
-                'unit_cost' => $v->unit_cost !== null ? (float) $v->unit_cost : null,
-                'stock_qty' => (int) $v->stock_qty,
+                'unit_cost' => null,
+                'stock_qty' => (int) ($v->stock_quantity ?? 0),
             ])->values()->all(),
-            'total_stock' => (int) $p->variants->sum('stock_qty'),
+            'total_stock' => (int) $p->variants->sum('stock_quantity'),
         ]);
 
         return Inertia::render('Admin/Perfumes/Index', [
             'perfumes' => $perfumes,
             'scentNotes' => ScentNote::orderBy('name')->pluck('name'),
-            'genders' => Perfume::GENDERS,
+            'genders' => StorefrontController::AUDIENCES,
             'filters' => [
                 'q' => $search,
                 'gender' => $gender,
@@ -94,7 +96,7 @@ class PerfumeController extends Controller
         return Inertia::render('Admin/Perfumes/Form', [
             'perfume' => null,
             'scentNotes' => ScentNote::orderBy('name')->get(['id', 'name']),
-            'genders' => Perfume::GENDERS,
+            'genders' => StorefrontController::AUDIENCES,
             'defaultVariants' => collect(CatalogData::defaultVariants())->map(fn ($v, $size) => [
                 'size_label' => $size,
                 'price' => $v['price'],
@@ -106,14 +108,17 @@ class PerfumeController extends Controller
 
     public function store(StorePerfumeRequest $request, PerfumeService $service): RedirectResponse
     {
-        $perfume = $service->create($request->validated(), $request->file('image'));
+        $product = $service->create(
+            $request->validated(),
+            $request->file('image')
+        );
 
         return redirect()
             ->route('admin.perfumes.index')
-            ->with('success', "Perfume \"{$perfume->name}\" added to catalog.");
+            ->with('success', "Perfume \"{$product->name}\" created.");
     }
 
-    public function edit(Perfume $perfume): Response
+    public function edit(Product $perfume): Response
     {
         $perfume->load(['scentNotes', 'variants']);
 
@@ -121,39 +126,34 @@ class PerfumeController extends Controller
             'perfume' => [
                 'id' => $perfume->id,
                 'name' => $perfume->name,
-                'gender' => $perfume->gender,
+                'gender' => $perfume->audience,
                 'inspired_by' => $perfume->inspired_by,
-                'description' => $perfume->description ?? '',
-                'image_path' => $perfume->image_path,
-                'is_best_seller' => (bool) $perfume->is_best_seller,
-                'is_new_arrival' => (bool) $perfume->is_new_arrival,
+                'description' => '',
+                'image_path' => $perfume->image_url,
+                'is_best_seller' => in_array($perfume->name, CatalogData::bestSellerNames(), true),
+                'is_new_arrival' => in_array($perfume->name, CatalogData::newArrivalNames(), true),
                 'is_active' => (bool) $perfume->is_active,
                 'scent_note_ids' => $perfume->scentNotes->pluck('id')->values()->all(),
                 'variants' => $perfume->variants->map(fn ($v) => [
-                    'size_label' => $v->size_label,
+                    'size_label' => $v->size_ml.'ml',
                     'price' => (float) $v->price,
-                    'unit_cost' => $v->unit_cost !== null ? (float) $v->unit_cost : null,
-                    'stock_qty' => (int) $v->stock_qty,
+                    'unit_cost' => null,
+                    'stock_qty' => (int) ($v->stock_quantity ?? 0),
                 ])->values()->all(),
             ],
             'scentNotes' => ScentNote::orderBy('name')->get(['id', 'name']),
-            'genders' => Perfume::GENDERS,
-            'defaultVariants' => collect(CatalogData::defaultVariants())->map(fn ($v, $size) => [
-                'size_label' => $size,
-                'price' => $v['price'],
-                'unit_cost' => $v['unit_cost'],
-                'stock_qty' => $v['stock_qty'],
-            ])->values()->all(),
+            'genders' => StorefrontController::AUDIENCES,
+            'defaultVariants' => [],
         ]);
     }
 
-    public function update(UpdatePerfumeRequest $request, Perfume $perfume, PerfumeService $service): RedirectResponse
+    public function update(UpdatePerfumeRequest $request, Product $perfume, PerfumeService $service): RedirectResponse
     {
         $updated = $service->update(
             $perfume,
             $request->validated(),
             $request->file('image'),
-            $request->boolean('remove_image')
+            (bool) $request->boolean('remove_image')
         );
 
         return redirect()
@@ -161,13 +161,13 @@ class PerfumeController extends Controller
             ->with('success', "Perfume \"{$updated->name}\" updated.");
     }
 
-    public function destroy(Perfume $perfume, PerfumeService $service): RedirectResponse
+    public function destroy(Product $perfume, PerfumeService $service): RedirectResponse
     {
         $name = $perfume->name;
         $service->delete($perfume);
 
         return redirect()
             ->route('admin.perfumes.index')
-            ->with('success', "Perfume \"{$name}\" removed from storefront.");
+            ->with('success', "Perfume \"{$name}\" deleted.");
     }
 }

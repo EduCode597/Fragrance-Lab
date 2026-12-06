@@ -17,8 +17,8 @@ class UpdateOrderRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'status' => ['required', 'string', Rule::in(Order::STATUSES)],
-            'payment_method' => ['required', 'string', Rule::in(Order::PAYMENT_METHODS)],
+            'status' => ['required', 'string', Rule::in(array_keys(Order::STATUSES))],
+            'payment_method' => ['required', 'string', Rule::in(array_keys(Order::PAYMENT_METHODS))],
             'shipping_address' => ['required', 'string', 'max:255'],
             'shipping_apt' => ['nullable', 'string', 'max:120'],
             'shipping_region' => ['required', 'string', Rule::in(array_keys(CatalogData::regions()))],
