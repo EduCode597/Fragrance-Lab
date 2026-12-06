@@ -45,6 +45,7 @@
 @layer base {
     html {
         scroll-behavior: smooth;
+        overflow-x: hidden;
     }
 
     body {
@@ -52,6 +53,7 @@
         color: var(--ink);
         font-family: var(--sans);
         font-stretch: 92%;
+        overflow-x: hidden;
         transition: background-color 0.2s ease, color 0.2s ease;
     }
 

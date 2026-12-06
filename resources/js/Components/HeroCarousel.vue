@@ -54,7 +54,7 @@ function splitHeading(text) {
             v-for="(slide, idx) in slides"
             :key="idx"
             v-show="idx === current"
-            class="grid min-h-[420px] grid-cols-1 items-center gap-8 p-8 md:min-h-[480px] md:grid-cols-12 md:p-12"
+            class="grid min-h-[360px] grid-cols-1 items-center gap-6 p-5 sm:min-h-[420px] sm:gap-8 sm:p-8 md:min-h-[480px] md:grid-cols-12 md:p-12"
             role="group"
             aria-roledescription="slide"
             :aria-label="`${idx + 1} of ${slides.length}`"
