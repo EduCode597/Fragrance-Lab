@@ -14,6 +14,10 @@ use Illuminate\Validation\ValidationException;
 
 class CheckoutService
 {
+    public function __construct(
+        private readonly DatabaseMirrorService $mirror
+    ) {}
+
     public function placeOrder(array $validated): Order
     {
         return DB::transaction(function () use ($validated) {
@@ -115,6 +119,7 @@ class CheckoutService
 
             foreach ($resolvedLines as $line) {
                 $line['variant']->decrement('stock_qty', $line['quantity']);
+                $this->mirror->syncVariantStock($line['variant']->refresh());
 
                 OrderItem::create([
                     'order_id' => $order->id,
@@ -130,7 +135,10 @@ class CheckoutService
                 ]);
             }
 
-            return $order->load(['customer', 'items']);
+            $order->load(['customer', 'items']);
+            $this->mirror->syncOrderCreated($order);
+
+            return $order;
         });
     }
 

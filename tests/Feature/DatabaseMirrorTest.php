@@ -2,11 +2,15 @@
 
 namespace Tests\Feature;
 
+use App\Models\Customer;
+use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\Perfume;
 use App\Models\PerfumeVariant;
 use App\Models\ScentNote;
 use App\Models\User;
 use App\Services\CheckoutService;
+use App\Services\DatabaseMirrorService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -299,5 +303,300 @@ class DatabaseMirrorTest extends TestCase
         $mirrored = DB::table('product_variants')->where('product_id', $perfume->id)->get();
         $this->assertCount(3, $mirrored);
         $this->assertFalse($mirrored->pluck('id')->contains($nextVariantId));
+    }
+
+    public function test_checkout_mirrors_stock_addresses_and_payments_across_multiple_orders(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $this->createCompanionTables();
+
+        $baccarat = Perfume::with(['scentNotes', 'variants'])->where('name', 'Baccarat')->firstOrFail();
+        app(DatabaseMirrorService::class)->syncPerfume($baccarat);
+
+        $this->post('/checkout', [
+            'email' => 'juan@example.ph',
+            'first_name' => 'Juan',
+            'last_name' => 'Dela Cruz',
+            'phone' => '09171234567',
+            'newsletter_opt_in' => true,
+            'shipping_address' => '123 Mabini St',
+            'shipping_apt' => 'Unit 4B',
+            'shipping_region' => 'Region IV-A - CALABARZON',
+            'shipping_city' => 'Lipa',
+            'shipping_postal_code' => '4217',
+            'payment_method' => 'QRPh',
+            'billing_same_as_shipping' => true,
+            'items' => [['perfume_id' => $baccarat->id, 'size_label' => '50ml', 'quantity' => 2]],
+        ])->assertRedirect();
+
+        $this->post('/checkout', [
+            'email' => 'maria@example.ph',
+            'first_name' => 'Maria',
+            'last_name' => 'Santos',
+            'phone' => '09181234567',
+            'newsletter_opt_in' => false,
+            'shipping_address' => '88 Ayala Ave',
+            'shipping_region' => 'NCR - National Capital Region',
+            'shipping_city' => 'Makati',
+            'shipping_postal_code' => '1200',
+            'payment_method' => 'Credit or debit card',
+            'billing_same_as_shipping' => false,
+            'billing_address' => '55 Ortigas Center',
+            'billing_city' => 'Pasig',
+            'billing_postal_code' => '1605',
+            'items' => [['perfume_id' => $baccarat->id, 'size_label' => '50ml', 'quantity' => 1]],
+        ])->assertRedirect();
+
+        $orders = Order::orderBy('id')->get();
+        $this->assertCount(2, $orders);
+
+        $variant50 = $baccarat->variants->firstWhere('size_label', '50ml')->fresh();
+        $this->assertSame(47, $variant50->stock_qty);
+        $this->assertDatabaseHas('product_variants', [
+            'product_id' => $baccarat->id,
+            'size_ml' => 50,
+            'stock_quantity' => 47,
+        ]);
+
+        // Order 1 addresses (billing matches shipping)
+        $this->assertDatabaseHas('order_addresses', [
+            'order_id' => $orders[0]->id,
+            'address_type' => 'shipping',
+            'first_name' => 'Juan',
+            'last_name' => 'Dela Cruz',
+            'address_line1' => '123 Mabini St',
+            'address_line2' => 'Unit 4B',
+            'city' => 'Lipa',
+            'postal_code' => '4217',
+        ]);
+        $this->assertDatabaseHas('order_addresses', [
+            'order_id' => $orders[0]->id,
+            'address_type' => 'billing',
+            'address_line1' => '123 Mabini St',
+            'city' => 'Lipa',
+            'postal_code' => '4217',
+        ]);
+
+        // Order 2 addresses (distinct billing)
+        $this->assertDatabaseHas('order_addresses', [
+            'order_id' => $orders[1]->id,
+            'address_type' => 'billing',
+            'first_name' => 'Maria',
+            'last_name' => 'Santos',
+            'address_line1' => '55 Ortigas Center',
+            'city' => 'Pasig',
+            'postal_code' => '1605',
+        ]);
+
+        // Payments created with distinct positive IDs (no AUTO_INCREMENT)
+        $payments = DB::table('payments')->orderBy('id')->get();
+        $this->assertCount(2, $payments);
+        $this->assertGreaterThan(0, (int) $payments[0]->id);
+        $this->assertNotSame((int) $payments[0]->id, (int) $payments[1]->id);
+        $this->assertSame('qrph', $payments[0]->method);
+        $this->assertSame('pending', $payments[0]->status);
+        $this->assertEquals((float) $orders[0]->total, (float) $payments[0]->amount);
+        $this->assertSame('card', $payments[1]->method);
+        $this->assertSame('pending', $payments[1]->status);
+        $this->assertEquals((float) $orders[1]->total, (float) $payments[1]->amount);
+    }
+
+    public function test_admin_order_update_backfills_missing_companion_rows_and_syncs_status_and_stock(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $this->createCompanionTables();
+
+        $baccarat = Perfume::with(['scentNotes', 'variants'])->where('name', 'Baccarat')->firstOrFail();
+        $variant50 = $baccarat->variants->firstWhere('size_label', '50ml');
+        $variant50->update(['stock_qty' => 20]);
+        app(DatabaseMirrorService::class)->syncPerfume($baccarat->fresh(['scentNotes', 'variants']));
+
+        // Simulate a pre-existing demo order from the SQL dump (no order_addresses / payments rows yet)
+        $customer = Customer::create([
+            'email' => 'demo@example.ph',
+            'first_name' => 'Carlo',
+            'last_name' => 'Mendoza',
+            'phone' => '09171234567',
+        ]);
+        $order = Order::create([
+            'order_number' => 'FLPH-DEMO-9999',
+            'customer_id' => $customer->id,
+            'status' => 'pending',
+            'payment_method' => 'QRPh',
+            'subtotal' => 758.00,
+            'discount_amount' => 0.00,
+            'shipping_fee' => 99.00,
+            'total' => 857.00,
+            'shipping_address' => '10 Rizal St',
+            'shipping_region' => 'NCR - National Capital Region',
+            'shipping_city' => 'Manila',
+            'shipping_postal_code' => '1000',
+            'billing_same_as_shipping' => true,
+            'placed_at' => now(),
+        ]);
+        OrderItem::create([
+            'order_id' => $order->id,
+            'perfume_id' => $baccarat->id,
+            'perfume_variant_id' => $variant50->id,
+            'perfume_name' => $baccarat->name,
+            'gender' => $baccarat->gender,
+            'size_label' => '50ml',
+            'quantity' => 3,
+            'unit_price' => 379.00,
+            'unit_cost' => 170.00,
+            'line_total' => 1137.00,
+        ]);
+
+        // Update to delivered + Cash on delivery -> backfills shipping address & payment as paid
+        $this->actingAs($this->admin())->put("/admin/orders/{$order->id}", [
+            'status' => 'delivered',
+            'payment_method' => 'Cash on delivery',
+            'shipping_address' => '99 Taft Ave',
+            'shipping_apt' => 'Floor 3',
+            'shipping_region' => 'NCR - National Capital Region',
+            'shipping_city' => 'Pasay',
+            'shipping_postal_code' => '1300',
+            'notes' => 'Delivered',
+        ])->assertRedirect("/admin/orders/{$order->id}");
+
+        $this->assertDatabaseHas('order_addresses', [
+            'order_id' => $order->id,
+            'address_type' => 'shipping',
+            'address_line1' => '99 Taft Ave',
+            'city' => 'Pasay',
+            'postal_code' => '1300',
+        ]);
+        $payment = DB::table('payments')->where('order_id', $order->id)->first();
+        $this->assertNotNull($payment);
+        $this->assertSame('cash_on_delivery', $payment->method);
+        $this->assertSame('paid', $payment->status);
+        $this->assertNotNull($payment->paid_at);
+
+        // Cancel -> restores stock in both perfume_variants and product_variants, marks payment cancelled
+        $this->actingAs($this->admin())->put("/admin/orders/{$order->id}", [
+            'status' => 'cancelled',
+            'payment_method' => 'Cash on delivery',
+            'shipping_address' => '99 Taft Ave',
+            'shipping_region' => 'NCR - National Capital Region',
+            'shipping_city' => 'Pasay',
+            'shipping_postal_code' => '1300',
+        ])->assertRedirect();
+
+        $this->assertSame(23, $variant50->fresh()->stock_qty);
+        $this->assertDatabaseHas('product_variants', [
+            'product_id' => $baccarat->id,
+            'size_ml' => 50,
+            'stock_quantity' => 23,
+        ]);
+        $payment = DB::table('payments')->where('order_id', $order->id)->first();
+        $this->assertSame('cancelled', $payment->status);
+        $this->assertNull($payment->paid_at);
+
+        // Un-cancel to processing -> re-deducts stock in both tables, marks payment paid
+        $this->actingAs($this->admin())->put("/admin/orders/{$order->id}", [
+            'status' => 'processing',
+            'payment_method' => 'QRPh',
+            'shipping_address' => '99 Taft Ave',
+            'shipping_region' => 'NCR - National Capital Region',
+            'shipping_city' => 'Pasay',
+            'shipping_postal_code' => '1300',
+        ])->assertRedirect();
+
+        $this->assertSame(20, $variant50->fresh()->stock_qty);
+        $this->assertDatabaseHas('product_variants', [
+            'product_id' => $baccarat->id,
+            'size_ml' => 50,
+            'stock_quantity' => 20,
+        ]);
+        $payment = DB::table('payments')->where('order_id', $order->id)->first();
+        $this->assertSame('qrph', $payment->method);
+        $this->assertSame('paid', $payment->status);
+        $this->assertNotNull($payment->paid_at);
+    }
+
+    public function test_admin_order_delete_removes_companion_rows_and_restores_product_variant_stock(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $this->createCompanionTables();
+
+        $baccarat = Perfume::with(['scentNotes', 'variants'])->where('name', 'Baccarat')->firstOrFail();
+        app(DatabaseMirrorService::class)->syncPerfume($baccarat);
+
+        $this->post('/checkout', [
+            'email' => 'delete-me@example.ph',
+            'first_name' => 'Lea',
+            'last_name' => 'Cruz',
+            'phone' => '09171234567',
+            'shipping_address' => '12 Main St',
+            'shipping_region' => 'NCR - National Capital Region',
+            'shipping_city' => 'Makati',
+            'shipping_postal_code' => '1200',
+            'payment_method' => 'QRPh',
+            'billing_same_as_shipping' => true,
+            'items' => [['perfume_id' => $baccarat->id, 'size_label' => '50ml', 'quantity' => 2]],
+        ])->assertRedirect();
+
+        $order = Order::firstOrFail();
+        $this->assertDatabaseHas('product_variants', [
+            'product_id' => $baccarat->id,
+            'size_ml' => 50,
+            'stock_quantity' => 48,
+        ]);
+
+        $this->actingAs($this->admin())
+            ->delete("/admin/orders/{$order->id}")
+            ->assertRedirect('/admin/orders');
+
+        $this->assertSame(0, DB::table('order_addresses')->where('order_id', $order->id)->count());
+        $this->assertSame(0, DB::table('payments')->where('order_id', $order->id)->count());
+        $this->assertDatabaseHas('product_variants', [
+            'product_id' => $baccarat->id,
+            'size_ml' => 50,
+            'stock_quantity' => 50,
+        ]);
+    }
+
+    public function test_order_address_mirror_safely_truncates_city_and_region_to_100_chars(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $this->createCompanionTables();
+
+        $customer = Customer::create([
+            'email' => 'long@example.ph',
+            'first_name' => 'Long',
+            'last_name' => 'Address',
+            'phone' => '09171234567',
+        ]);
+
+        $longRegion = str_repeat('R', 115);
+        $longCity = str_repeat('C', 115);
+
+        $order = Order::create([
+            'order_number' => 'FLPH-LONG-0001',
+            'customer_id' => $customer->id,
+            'status' => 'pending',
+            'payment_method' => 'QRPh',
+            'subtotal' => 379.00,
+            'discount_amount' => 0.00,
+            'shipping_fee' => 99.00,
+            'total' => 478.00,
+            'shipping_address' => '1 Long St',
+            'shipping_region' => $longRegion,
+            'shipping_city' => $longCity,
+            'shipping_postal_code' => '1200',
+            'billing_same_as_shipping' => true,
+            'placed_at' => now(),
+        ]);
+
+        app(DatabaseMirrorService::class)->syncOrderCreated($order);
+
+        $row = DB::table('order_addresses')
+            ->where('order_id', $order->id)
+            ->where('address_type', 'shipping')
+            ->first();
+
+        $this->assertNotNull($row);
+        $this->assertSame(100, mb_strlen($row->region));
+        $this->assertSame(100, mb_strlen($row->city));
     }
 }

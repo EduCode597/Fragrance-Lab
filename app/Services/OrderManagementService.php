@@ -9,6 +9,10 @@ use Illuminate\Validation\ValidationException;
 
 class OrderManagementService
 {
+    public function __construct(
+        private readonly DatabaseMirrorService $mirror
+    ) {}
+
     public function update(Order $order, array $data): Order
     {
         return DB::transaction(function () use ($order, $data) {
@@ -39,7 +43,10 @@ class OrderManagementService
                     : null,
             ]);
 
-            return $lockedOrder->load(['customer', 'items']);
+            $lockedOrder->load(['customer', 'items']);
+            $this->mirror->syncOrderUpdated($lockedOrder);
+
+            return $lockedOrder;
         });
     }
 
@@ -53,6 +60,7 @@ class OrderManagementService
                 $this->restoreStock($lockedOrder);
             }
 
+            $this->mirror->deleteOrder($lockedOrder);
             $lockedOrder->delete();
         });
     }
@@ -67,6 +75,7 @@ class OrderManagementService
             $variant = PerfumeVariant::lockForUpdate()->find($item->perfume_variant_id);
             if ($variant) {
                 $variant->increment('stock_qty', $item->quantity);
+                $this->mirror->syncVariantStock($variant->refresh());
             }
         }
     }
@@ -96,6 +105,7 @@ class OrderManagementService
 
         foreach ($lockedVariants as [$variant, $qty]) {
             $variant->decrement('stock_qty', $qty);
+            $this->mirror->syncVariantStock($variant->refresh());
         }
     }
 }
