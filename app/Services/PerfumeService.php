@@ -11,6 +11,10 @@ use Illuminate\Support\Str;
 
 class PerfumeService
 {
+    public function __construct(
+        private readonly DatabaseMirrorService $mirror
+    ) {}
+
     public function create(array $data, ?UploadedFile $image = null): Perfume
     {
         return DB::transaction(function () use ($data, $image) {
@@ -32,7 +36,10 @@ class PerfumeService
             $perfume->scentNotes()->sync($data['scent_note_ids']);
             $this->syncVariants($perfume, $data['variants']);
 
-            return $perfume->load(['scentNotes', 'variants']);
+            $perfume->load(['scentNotes', 'variants']);
+            $this->mirror->syncPerfume($perfume);
+
+            return $perfume;
         });
     }
 
@@ -72,13 +79,19 @@ class PerfumeService
             $perfume->scentNotes()->sync($data['scent_note_ids']);
             $this->syncVariants($perfume, $data['variants']);
 
-            return $perfume->load(['scentNotes', 'variants']);
+            $perfume->load(['scentNotes', 'variants']);
+            $this->mirror->syncPerfume($perfume);
+
+            return $perfume;
         });
     }
 
     public function delete(Perfume $perfume): void
     {
-        $perfume->delete();
+        DB::transaction(function () use ($perfume) {
+            $perfume->delete();
+            $this->mirror->deletePerfume($perfume);
+        });
     }
 
     private function syncVariants(Perfume $perfume, array $variants): void
