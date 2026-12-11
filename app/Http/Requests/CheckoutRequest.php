@@ -27,7 +27,7 @@ class CheckoutRequest extends FormRequest
             'shipping_region' => ['required', 'string', Rule::in(array_keys(CatalogData::regions()))],
             'shipping_city' => ['required', 'string', 'max:120'],
             'shipping_postal_code' => ['required', 'string', 'regex:/^\d{4}$/'],
-            'payment_method' => ['required', 'string', Rule::in(array_keys(Order::PAYMENT_METHODS))],
+            'payment_method' => ['required', 'string', Rule::in(Order::PAYMENT_METHODS)],
             'billing_same_as_shipping' => ['required', 'boolean'],
             'billing_address' => ['required_if:billing_same_as_shipping,false', 'nullable', 'string', 'max:255'],
             'billing_city' => ['required_if:billing_same_as_shipping,false', 'nullable', 'string', 'max:120'],

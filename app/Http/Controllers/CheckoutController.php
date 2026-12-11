@@ -44,33 +44,32 @@ class CheckoutController extends Controller
             abort(404);
         }
 
-        $order->load(['shippingAddress', 'items', 'latestPayment']);
-        $shipping = $order->shippingAddress;
+        $order->load(['customer', 'items']);
 
         return Inertia::render('Storefront/OrderConfirmation', [
             'order' => [
                 'order_number' => $order->order_number,
                 'status' => $order->status,
-                'payment_method' => $order->latestPayment?->method ?? 'cash_on_delivery',
+                'payment_method' => $order->payment_method,
                 'subtotal' => (float) $order->subtotal,
-                'discount_code' => null,
+                'discount_code' => $order->discount_code,
                 'discount_amount' => (float) $order->discount_amount,
                 'shipping_fee' => (float) $order->shipping_fee,
                 'total' => (float) $order->total,
-                'placed_at' => $order->created_at?->toIso8601String(),
-                'shipping_region' => $shipping?->region,
-                'shipping_city' => $shipping?->city,
+                'placed_at' => $order->placed_at?->toIso8601String(),
+                'shipping_region' => $order->shipping_region,
+                'shipping_city' => $order->shipping_city,
                 'customer' => [
-                    'first_name' => $shipping?->first_name ?? '',
-                    'last_name' => $shipping?->last_name ?? '',
-                    'email' => $order->email,
+                    'first_name' => $order->customer->first_name,
+                    'last_name' => $order->customer->last_name,
+                    'email' => $order->customer->email,
                 ],
                 'items' => $order->items->map(fn ($i) => [
-                    'perfume_name' => $i->product_name,
-                    'size_label' => $i->size_ml.'ml',
+                    'perfume_name' => $i->perfume_name,
+                    'size_label' => $i->size_label,
                     'quantity' => $i->quantity,
                     'unit_price' => (float) $i->unit_price,
-                    'line_total' => (float) ($i->unit_price * $i->quantity),
+                    'line_total' => (float) $i->line_total,
                 ])->values()->all(),
             ],
         ]);
